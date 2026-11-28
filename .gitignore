@@ -4,3 +4,40 @@ __pycache__/
 backend/uploads/*
 !backend/uploads/seed_resolved.svg
 .env
+# =====================
+# NODE / EXPO
+# =====================
+node_modules/
+.expo/
+.expo-check-dist/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# =====================
+# ENV & SECRETS (Asla GitHub'a gönderme!)
+# =====================
+.env
+.env.local
+.env.*.local
+*.secret
+
+# =====================
+# OS / IDE
+# =====================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/settings.json
+
+# =====================
+# LOGS
+# =====================
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
