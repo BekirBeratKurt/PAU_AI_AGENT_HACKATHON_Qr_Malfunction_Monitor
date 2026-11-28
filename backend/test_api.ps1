@@ -27,6 +27,7 @@ function Invoke-Api($method, $path, $obj = $null) {
         $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
         $text = $reader.ReadToEnd()
     }
+    $global:LastHttp = $code
     Write-Host "HTTP $code" -ForegroundColor Yellow
     $body = $text | ConvertFrom-Json
     $body | ConvertTo-Json -Depth 5 | Write-Host
@@ -131,6 +132,7 @@ function Invoke-Upload($filePath) {
     $resp = $client.PostAsync("$base/api/upload", $content).Result
     $text = [Text.Encoding]::UTF8.GetString($resp.Content.ReadAsByteArrayAsync().Result)
     $client.Dispose()
+    $global:LastHttp = [int]$resp.StatusCode
     Write-Host "HTTP $([int]$resp.StatusCode)" -ForegroundColor Yellow
     $body = $text | ConvertFrom-Json
     $body | ConvertTo-Json -Depth 5 | Write-Host
@@ -217,4 +219,48 @@ function Test-Faz5 {
     Write-Host "`n[12] Liste sirasi -> beklenen: ARZ-102(14), ARZ-101(9), ARZ-103(4), ARZ-105(1), en sonda ARZ-104(2, closed)" -ForegroundColor Cyan
     $list = Invoke-Api GET "/api/tickets" 6>$null
     Write-Host ("SIRA: " + (($list.tickets | ForEach-Object { "$($_.id)($($_.affectedCount),$($_.status))" }) -join ", ")) -ForegroundColor Green
+}
+
+# ---------------- Faz 6: Uctan uca akis (BACKEND_PROMPT.md protokolu) ----------------
+function Test-Faz6 {
+    New-TestFiles
+    $rows = New-Object System.Collections.ArrayList
+    function Check($step, $expected, $actual) {
+        $ok = ($expected -eq $actual)
+        [void]$rows.Add([pscustomobject]@{ Adim = $step; Beklenen = $expected; Gercek = $actual; Sonuc = $(if ($ok) { "GECTI" } else { "KALDI" }) })
+    }
+
+    Invoke-Api POST "/api/demo/reset" 6>$null | Out-Null
+
+    $r = Invoke-Api GET "/api/health" 6>$null
+    Check "1 Health" "200 ok" "$LastHttp $($r.status)"
+
+    $r = Invoke-Api GET "/api/tickets/active?assetId=M204-PROJ" 6>$null
+    Check "2 M204 aktif kayit" "200 null" "$LastHttp $(if ($null -eq $r.ticket) { 'null' } else { $r.ticket.id })"
+
+    $r = Invoke-Api POST "/api/tickets" $m204 6>$null
+    Check "3 Yeni ariza" "201 ARZ-105 1 False" "$LastHttp $($r.ticket.id) $($r.ticket.affectedCount) $($r.duplicatePrevented)"
+
+    $r = Invoke-Api POST "/api/tickets" $m204 6>$null
+    Check "4 Mukerrer onleme" "200 ARZ-105 2 True" "$LastHttp $($r.ticket.id) $($r.ticket.affectedCount) $($r.duplicatePrevented)"
+
+    $up = Invoke-Upload $testPng 6>$null
+    Check "5a Fotograf yukleme" "200 /uploads/" "$LastHttp $(if ($up.url -like '/uploads/*.png') { '/uploads/' } else { $up.url })"
+
+    $r = Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{ status = "resolved_pending_approval"; resolutionPhotoUrl = $up.url; resolutionNote = "Kablo degistirildi" } 6>$null
+    Check "5b Cozuldu-onay bekliyor" "200 resolved_pending_approval True" "$LastHttp $($r.ticket.status) $($r.ticket.resolutionPhotoUrl -eq $up.url)"
+
+    $r = Invoke-Api POST "/api/tickets/ARZ-105/verify" @{ approved = $false; feedback = "Hala goruntu yok" } 6>$null
+    $reopened = ($null -eq $r.ticket.resolutionPhotoUrl) -and ($null -eq $r.ticket.resolutionNote) -and ($r.ticket.description -like "*Hala goruntu yok")
+    Check "5c Verify ret ile yeniden acma" "200 reported True" "$LastHttp $($r.ticket.status) $reopened"
+
+    $r = Invoke-Api POST "/api/demo/reset" 6>$null
+    Check "5d Demo reset" "200 4" "$LastHttp $($r.count)"
+
+    $r = Invoke-Api GET "/api/tickets/active?assetId=M204-PROJ" 6>$null
+    Check "5e Reset sonrasi M204" "200 null" "$LastHttp $(if ($null -eq $r.ticket) { 'null' } else { $r.ticket.id })"
+
+    $rows | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+    $passed = @($rows | Where-Object { $_.Sonuc -eq "GECTI" }).Count
+    Write-Host "SONUC: $passed / $($rows.Count) adim gecti" -ForegroundColor $(if ($passed -eq $rows.Count) { "Green" } else { "Red" })
 }

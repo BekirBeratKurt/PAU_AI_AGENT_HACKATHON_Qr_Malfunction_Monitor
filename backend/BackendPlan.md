@@ -15,16 +15,16 @@
 API sözleşmesi `CONTEXT.md`'de sabit ve frontend aynı seed verisiyle mock çalışıyor. Bu yüzden **Faz 0–6 tamamen bağımsızdır**, Bartu'yu beklemeden yapılır ve Swagger/PowerShell ile test edilir.
 Sadece **Faz 7 (Entegrasyon)** frontend'in hazır olmasını gerektirir.
 
-| Faz | Konu | Bartu'ya bağımlı mı? |
-|---|---|---|
-| 0 | Ortam kurulumu | Hayır |
-| 1 | İskelet, DB, seed, health, reset | Hayır |
-| 2 | Okuma endpointleri | Hayır |
-| 3 | Arıza açma, mükerrer önleme, +1 | Hayır |
-| 4 | Fotoğraf yükleme | Hayır |
-| 5 | Kapalı döngü: status + verify | Hayır |
-| 6 | Uçtan uca test + ağ erişimi | Hayır (telefon testi tek başıma) |
-| 7 | Frontend entegrasyonu ve demo provası | **Evet** |
+| Faz | Konu | Bartu'ya bağımlı mı? | Durum |
+|---|---|---|---|
+| 0 | Ortam kurulumu | Hayır | ✅ Tamamlandı |
+| 1 | İskelet, DB, seed, health, reset | Hayır | ✅ Tamamlandı |
+| 2 | Okuma endpointleri | Hayır | ✅ Tamamlandı |
+| 3 | Arıza açma, mükerrer önleme, +1 | Hayır | ✅ Tamamlandı |
+| 4 | Fotoğraf yükleme | Hayır | ✅ Tamamlandı |
+| 5 | Kapalı döngü: status + verify | Hayır | ✅ Tamamlandı |
+| 6 | Uçtan uca test + ağ erişimi | Hayır (telefon testi tek başıma) | ✅ Tamamlandı (9/9, telefon erişimi OK) |
+| 7 | Frontend entegrasyonu ve demo provası | **Evet** | ⏳ Bartu bekleniyor |
 
 ---
 
