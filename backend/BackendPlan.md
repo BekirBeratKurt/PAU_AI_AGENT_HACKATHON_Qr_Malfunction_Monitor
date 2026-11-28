@@ -24,7 +24,7 @@ Sadece **Faz 7 (Entegrasyon)** frontend'in hazır olmasını gerektirir.
 | 4 | Fotoğraf yükleme | Hayır | ✅ Tamamlandı |
 | 5 | Kapalı döngü: status + verify | Hayır | ✅ Tamamlandı |
 | 6 | Uçtan uca test + ağ erişimi | Hayır (telefon testi tek başıma) | ✅ Tamamlandı (9/9, telefon erişimi OK) |
-| 7 | Frontend entegrasyonu ve demo provası | **Evet** | ⏳ Bartu bekleniyor |
+| 7 | Frontend entegrasyonu ve demo provası | **Evet** | ✅ Tamamlandı (seed PNG, 422 metin, RN fetch) |
 
 ---
 
