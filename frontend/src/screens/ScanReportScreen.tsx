@@ -31,6 +31,7 @@ import {
 } from '../types/ticket';
 import { pickAndCompressImage } from '../utils/imageHelper';
 import { parseQrPayload } from '../utils/qrParser';
+import { validateFaultDescription } from '../api/geminiValidation';
 
 interface Props {
   isFocused: boolean;
@@ -61,6 +62,11 @@ export function ScanReportScreen({
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [upvoting, setUpvoting] = useState(false);
+
+  // Gemini doğrulama state'leri
+  const [aiWarning, setAiWarning] = useState<string | null>(null);
+  const [aiChecking, setAiChecking] = useState(false);
+  const descValidateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadAssetStatus = useCallback(async (asset: QrAssetParams) => {
     setSelectedAsset(asset);
@@ -105,6 +111,23 @@ export function ScanReportScreen({
     setDescription('');
     setLocalPhotoUri(null);
     setCategory(FAULT_CATEGORIES[0]);
+    setAiWarning(null);
+    setAiChecking(false);
+    if (descValidateTimer.current) clearTimeout(descValidateTimer.current);
+  };
+
+  // Kullanıcı yazmayı bıraktıktan 1.2sn sonra Gemini'ye sor
+  const handleDescriptionChange = (text: string) => {
+    setDescription(text);
+    setAiWarning(null);
+    if (descValidateTimer.current) clearTimeout(descValidateTimer.current);
+    if (text.trim().length < 8 || !selectedAsset) return;
+    descValidateTimer.current = setTimeout(async () => {
+      setAiChecking(true);
+      const result = await validateFaultDescription(selectedAsset.device, text);
+      setAiChecking(false);
+      if (!result.valid) setAiWarning(result.warning);
+    }, 1200);
   };
 
   const handleBarcodeScanned = (result: BarcodeScanningResult) => {
@@ -438,7 +461,7 @@ export function ScanReportScreen({
             <Text style={styles.sectionLabel}>Sorunu Kısaca Açıklayın</Text>
             <TextInput
               value={description}
-              onChangeText={setDescription}
+              onChangeText={handleDescriptionChange}
               placeholder="Örn: HDMI kablosu takılı ama ekrana görüntü gelmiyor..."
               placeholderTextColor="#94A3B8"
               multiline
@@ -446,6 +469,23 @@ export function ScanReportScreen({
               textAlignVertical="top"
               style={styles.textArea}
             />
+
+            {/* Gemini AI Doğrulama Uyarısı */}
+            {aiChecking && (
+              <View style={styles.aiCheckingRow}>
+                <ActivityIndicator size="small" color="#7C3AED" />
+                <Text style={styles.aiCheckingText}>AI açıklamanızı kontrol ediyor...</Text>
+              </View>
+            )}
+            {aiWarning && !aiChecking && (
+              <View style={styles.aiWarningBox}>
+                <Ionicons name="sparkles-outline" size={16} color="#7C3AED" />
+                <Text style={styles.aiWarningText}>
+                  <Text style={{ fontWeight: '800' }}>AI Uyarısı: </Text>
+                  {aiWarning}
+                </Text>
+              </View>
+            )}
 
             <Text style={styles.sectionLabel}>Fotoğraf (İsteğe Bağlı)</Text>
             {localPhotoUri ? (
@@ -929,5 +969,33 @@ const styles = StyleSheet.create({
   },
   btnDisabled: {
     opacity: 0.6,
+  },
+  aiCheckingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  aiCheckingText: {
+    fontSize: 12,
+    color: '#7C3AED',
+    fontStyle: 'italic',
+  },
+  aiWarningBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+  },
+  aiWarningText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#5B21B6',
+    lineHeight: 18,
   },
 });
