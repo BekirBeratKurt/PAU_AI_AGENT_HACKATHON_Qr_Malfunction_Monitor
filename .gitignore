@@ -1,3 +1,9 @@
+venv/
+__pycache__/
+*.db
+backend/uploads/*
+!backend/uploads/seed_resolved.svg
+.env
 # =====================
 # NODE / EXPO
 # =====================
