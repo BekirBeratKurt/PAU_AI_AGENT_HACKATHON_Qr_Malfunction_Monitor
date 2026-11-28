@@ -2,8 +2,10 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import db
@@ -59,6 +61,27 @@ app.add_middleware(
 )
 
 app.mount("/uploads", StaticFiles(directory=db.UPLOADS_DIR), name="uploads")
+
+
+def _validation_message(error: dict) -> str:
+    """Pydantic doğrulama hatasını kullanıcıya gösterilebilir Türkçe metne çevirir."""
+    loc = [str(p) for p in error.get("loc", []) if p not in ("body", "query", "path")]
+    field = loc[-1] if loc else "istek"
+    err_type = error.get("type", "")
+    if err_type == "missing":
+        return f"Zorunlu alan eksik: {field}"
+    if err_type == "value_error":  # schemas.py'deki boş alan kontrolü
+        return f"{field} boş bırakılamaz"
+    if field == "status":
+        return "Geçersiz durum değeri"
+    return f"Geçersiz değer: {field}"
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Frontend detail alanını düz metin olarak gösterdiği için liste yerine string dönülür.
+    messages = list(dict.fromkeys(_validation_message(e) for e in exc.errors()))
+    return JSONResponse(status_code=422, content={"detail": "; ".join(messages)})
 
 
 @app.get("/api/health", response_model=HealthResponse)

@@ -1,4 +1,7 @@
+import math
 import sqlite3
+import struct
+import zlib
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,7 +9,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "tickets.db"
 UPLOADS_DIR = BASE_DIR / "uploads"
-SEED_SVG_NAME = "seed_resolved.svg"
+# React Native <Image> SVG gösteremediği için seed görseli PNG olmalı (CONTEXT.md).
+SEED_IMAGE_NAME = "seed_resolved.png"
 
 UPLOADS_DIR.mkdir(exist_ok=True)
 
@@ -73,7 +77,7 @@ SEED_TICKETS = [
         "category": "Donanım / Erişim",
         "description": "Kart okutulduğunda turnike tepki vermiyor",
         "reportPhotoUrl": None,
-        "resolutionPhotoUrl": f"/uploads/{SEED_SVG_NAME}",
+        "resolutionPhotoUrl": f"/uploads/{SEED_IMAGE_NAME}",
         "resolutionNote": "Okuyucu sensör temizlendi, test edildi",
         "status": "resolved_pending_approval",
         "affectedCount": 2,
@@ -88,17 +92,40 @@ COLUMNS = [
     "affectedCount", "createdAt", "updatedAt",
 ]
 
-SEED_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
-  <rect width="640" height="420" fill="#f1f5f9"/>
-  <rect x="170" y="90" width="300" height="190" rx="18" fill="#334155"/>
-  <rect x="200" y="120" width="240" height="90" rx="10" fill="#0f172a"/>
-  <circle cx="320" cy="245" r="20" fill="#22c55e"/>
-  <circle cx="470" cy="110" r="46" fill="#16a34a"/>
-  <path d="M448 110 l15 15 l30 -32" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="320" y="340" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#0f172a" text-anchor="middle">Onarım Tamamlandı</text>
-  <text x="320" y="375" font-family="Arial, sans-serif" font-size="18" fill="#475569" text-anchor="middle">Okuyucu sensör temizlendi, test edildi</text>
-</svg>
-"""
+def _build_seed_png(width: int = 480, height: int = 320) -> bytes:
+    """Ek paket kullanmadan (zlib + struct) yeşil onay işaretli bir PNG üretir."""
+    bg, green, white = (241, 245, 249), (22, 163, 74), (255, 255, 255)
+    cx, cy, radius, stroke = width / 2, height / 2, 110, 14
+    check = [(cx - 50, cy + 2), (cx - 14, cy + 38), (cx + 52, cy - 34)]
+
+    def dist_to_segment(px, py, a, b):
+        (ax, ay), (bx, by) = a, b
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)  # satır filtresi: none
+        for x in range(width):
+            if math.hypot(x - cx, y - cy) > radius:
+                color = bg
+            elif min(dist_to_segment(x, y, check[0], check[1]),
+                     dist_to_segment(x, y, check[1], check[2])) <= stroke:
+                color = white
+            else:
+                color = green
+            raw.extend(color)
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 def now_iso() -> str:
@@ -148,10 +175,10 @@ def _create_table(conn):
     )
 
 
-def _ensure_seed_svg():
-    path = UPLOADS_DIR / SEED_SVG_NAME
+def _ensure_seed_image():
+    path = UPLOADS_DIR / SEED_IMAGE_NAME
     if not path.exists():
-        path.write_text(SEED_SVG, encoding="utf-8")
+        path.write_bytes(_build_seed_png())
 
 
 def _insert_seed(conn):
@@ -164,7 +191,7 @@ def _insert_seed(conn):
 
 def init_db():
     """Uygulama açılışında: tablo yoksa oluştur, boşsa seed yükle."""
-    _ensure_seed_svg()
+    _ensure_seed_image()
     with get_conn() as conn:
         _create_table(conn)
         if conn.execute("SELECT COUNT(*) FROM tickets").fetchone()[0] == 0:
@@ -173,7 +200,7 @@ def init_db():
 
 def reset_and_seed() -> int:
     """Tüm kayıtları siler ve seed verilerini yeniden yükler."""
-    _ensure_seed_svg()
+    _ensure_seed_image()
     with get_conn() as conn:
         _create_table(conn)
         conn.execute("DELETE FROM tickets")

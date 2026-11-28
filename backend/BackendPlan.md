@@ -163,3 +163,5 @@ Sözleşmede tanımlı olmayan konular için Bekir'in onayladığı kararlar:
 3. **Durum geçiş kısıtı eklenmez:** Sözleşmedeki kurallar dışında (fotoğraf zorunluluğu, kapalı kayda upvote yasağı) ek geçiş kontrolü yapılmaz.
 4. **Test komutları:** Her fazın testleri `backend/test_api.ps1` dosyasına eklenir **ve** faz bittiğinde chatte kopyalanabilir şekilde verilir; testleri Bekir kendisi çalıştırır.
 5. **Git:** `frontend/blank.txt` silinmesine dokunulmaz.
+6. **Seed görseli PNG (merge sonrası):** React Native `<Image>` SVG gösteremediği için (`CONTEXT.md` güncellemesi) seed görseli `seed_resolved.png` olarak ek paket olmadan (`zlib` + `struct`) üretilir; `.gitignore` istisnası buna göre güncellendi.
+7. **422 yanıtları düz metin (merge sonrası):** Frontend `detail` alanını string olarak gösterdiği için doğrulama hataları liste yerine Türkçe tek bir metin döner (örn. `"description boş bırakılamaz"`, `"Geçersiz durum değeri"`).
