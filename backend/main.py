@@ -11,11 +11,13 @@ from schemas import (
     ActiveTicketResponse,
     HealthResponse,
     ResetResponse,
+    StatusUpdate,
     TicketCreate,
     TicketCreateResponse,
     TicketListResponse,
     TicketResponse,
     UploadResponse,
+    VerifyRequest,
 )
 
 NOT_FOUND = "Arıza kaydı bulunamadı"
@@ -154,6 +156,53 @@ def upvote_ticket(ticket_id: str):
             "UPDATE tickets SET affectedCount = affectedCount + 1, updatedAt = ? WHERE id = ?",
             (db.now_iso(), ticket_id),
         )
+        return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
+
+
+@app.patch("/api/tickets/{ticket_id}/status", response_model=TicketResponse)
+def update_status(ticket_id: str, payload: StatusUpdate):
+    if payload.status == "resolved_pending_approval" and not (payload.resolutionPhotoUrl or "").strip():
+        raise HTTPException(status_code=400, detail="Çözüm fotoğrafı zorunludur")
+
+    with db.get_conn() as conn:
+        fetch_ticket_or_404(conn, ticket_id)
+
+        fields = {"status": payload.status, "updatedAt": db.now_iso()}
+        # Fotoğraf / not sadece istekte gönderildiyse güncellenir.
+        for name in ("resolutionPhotoUrl", "resolutionNote"):
+            if name in payload.model_fields_set:
+                fields[name] = getattr(payload, name)
+
+        set_clause = ", ".join(f"{k} = ?" for k in fields)
+        conn.execute(f"UPDATE tickets SET {set_clause} WHERE id = ?", (*fields.values(), ticket_id))
+        return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
+
+
+@app.post("/api/tickets/{ticket_id}/verify", response_model=TicketResponse)
+def verify_ticket(ticket_id: str, payload: VerifyRequest):
+    with db.get_conn() as conn:
+        ticket = fetch_ticket_or_404(conn, ticket_id)
+        now = db.now_iso()
+
+        if payload.approved:
+            conn.execute(
+                "UPDATE tickets SET status = 'closed', updatedAt = ? WHERE id = ?",
+                (now, ticket_id),
+            )
+        else:
+            description = ticket["description"]
+            feedback = (payload.feedback or "").strip()
+            if feedback:
+                description += f"\n[Tekrar Açıldı]: {feedback}"
+            conn.execute(
+                """
+                UPDATE tickets
+                SET status = 'reported', resolutionPhotoUrl = NULL, resolutionNote = NULL,
+                    description = ?, updatedAt = ?
+                WHERE id = ?
+                """,
+                (description, now, ticket_id),
+            )
         return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
 
 

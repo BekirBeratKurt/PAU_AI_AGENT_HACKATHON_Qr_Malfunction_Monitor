@@ -170,3 +170,51 @@ function Test-Faz4 {
     Write-Host "`n[5] 6 MB dosya -> beklenen: HTTP 400 (en fazla 5 MB)" -ForegroundColor Cyan
     Invoke-Upload (Join-Path $tmp "qr_big.png") | Out-Null
 }
+
+# ---------------- Faz 5: Kapali dongu - status ve verify ----------------
+function Test-Faz5 {
+    New-TestFiles
+    Write-Host "`n[0] Reset + M204-PROJ icin ARZ-105 acilir" -ForegroundColor DarkGray
+    Invoke-Api POST "/api/demo/reset" 6>$null | Out-Null
+    Invoke-Api POST "/api/tickets" $m204 6>$null | Out-Null
+
+    Write-Host "`n[1] ARZ-105 -> assigned -> beklenen: HTTP 200, status=assigned" -ForegroundColor Cyan
+    Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{ status = "assigned" } | Out-Null
+
+    Write-Host "`n[2] Fotografsiz resolved_pending_approval -> beklenen: HTTP 400, 'Cozum fotografi zorunludur'" -ForegroundColor Cyan
+    Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{ status = "resolved_pending_approval" } | Out-Null
+
+    Write-Host "`n[3] Bosluk fotografli resolved_pending_approval -> beklenen: HTTP 400" -ForegroundColor Cyan
+    Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{ status = "resolved_pending_approval"; resolutionPhotoUrl = "  " } | Out-Null
+
+    Write-Host "`n[4] Gecersiz status 'closed' -> beklenen: HTTP 422" -ForegroundColor Cyan
+    Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{ status = "closed" } | Out-Null
+
+    Write-Host "`n[5] Olmayan kayit ARZ-999 status -> beklenen: HTTP 404" -ForegroundColor Cyan
+    Invoke-Api PATCH "/api/tickets/ARZ-999/status" @{ status = "assigned" } | Out-Null
+
+    Write-Host "`n[6] Fotograf yukle + resolved_pending_approval -> beklenen: HTTP 200, resolutionPhotoUrl ve resolutionNote dolu" -ForegroundColor Cyan
+    $up = Invoke-Upload $testPng 6>$null
+    Invoke-Api PATCH "/api/tickets/ARZ-105/status" @{
+        status = "resolved_pending_approval"; resolutionPhotoUrl = $up.url; resolutionNote = "Kablo degistirildi"
+    } | Out-Null
+
+    Write-Host "`n[7] verify approved=false -> beklenen: status=reported, foto/not null, description sonunda [Tekrar Acildi]: Hala goruntu yok" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-105/verify" @{ approved = $false; feedback = "Hala goruntu yok" } | Out-Null
+
+    Write-Host "`n[8] ARZ-104 verify approved=true -> beklenen: HTTP 200, status=closed" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-104/verify" @{ approved = $true } | Out-Null
+
+    Write-Host "`n[9] Kapanmis ARZ-104 upvote -> beklenen: HTTP 400, 'Kapanmis ariza desteklenemez'" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-104/upvote" | Out-Null
+
+    Write-Host "`n[10] YMK-TURNIKE aktif kayit -> beklenen: ticket = null (kapandi)" -ForegroundColor Cyan
+    Invoke-Api GET "/api/tickets/active?assetId=YMK-TURNIKE" | Out-Null
+
+    Write-Host "`n[11] Olmayan kayit ARZ-999 verify -> beklenen: HTTP 404" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-999/verify" @{ approved = $true } | Out-Null
+
+    Write-Host "`n[12] Liste sirasi -> beklenen: ARZ-102(14), ARZ-101(9), ARZ-103(4), ARZ-105(1), en sonda ARZ-104(2, closed)" -ForegroundColor Cyan
+    $list = Invoke-Api GET "/api/tickets" 6>$null
+    Write-Host ("SIRA: " + (($list.tickets | ForEach-Object { "$($_.id)($($_.affectedCount),$($_.status))" }) -join ", ")) -ForegroundColor Green
+}
