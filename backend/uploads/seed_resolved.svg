@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+  <rect width="640" height="420" fill="#f1f5f9"/>
+  <rect x="170" y="90" width="300" height="190" rx="18" fill="#334155"/>
+  <rect x="200" y="120" width="240" height="90" rx="10" fill="#0f172a"/>
+  <circle cx="320" cy="245" r="20" fill="#22c55e"/>
+  <circle cx="470" cy="110" r="46" fill="#16a34a"/>
+  <path d="M448 110 l15 15 l30 -32" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="320" y="340" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#0f172a" text-anchor="middle">Onarım Tamamlandı</text>
+  <text x="320" y="375" font-family="Arial, sans-serif" font-size="18" fill="#475569" text-anchor="middle">Okuyucu sensör temizlendi, test edildi</text>
+</svg>
