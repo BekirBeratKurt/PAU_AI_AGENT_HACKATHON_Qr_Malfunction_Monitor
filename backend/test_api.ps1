@@ -53,3 +53,25 @@ function Test-Faz1 {
     Write-Host "`n[3] Seed SVG -> beklenen: 200" -ForegroundColor Cyan
     (Invoke-WebRequest "$base/uploads/seed_resolved.svg" -UseBasicParsing).StatusCode
 }
+
+# ---------------- Faz 2: Okuma endpointleri ----------------
+function Test-Faz2 {
+    Write-Host "`n[0] Temiz baslangic icin reset" -ForegroundColor DarkGray
+    Invoke-Api POST "/api/demo/reset" | Out-Null
+
+    Write-Host "`n[1] Tum liste -> beklenen sira: ARZ-102(14), ARZ-101(9), ARZ-103(4), ARZ-104(2)" -ForegroundColor Cyan
+    $list = Invoke-Api GET "/api/tickets"
+    Write-Host ("SIRA: " + (($list.tickets | ForEach-Object { "$($_.id)($($_.affectedCount))" }) -join ", ")) -ForegroundColor Green
+
+    Write-Host "`n[2] Tek kayit ARZ-101 -> beklenen: HTTP 200" -ForegroundColor Cyan
+    Invoke-Api GET "/api/tickets/ARZ-101" | Out-Null
+
+    Write-Host "`n[3] Olmayan kayit ARZ-999 -> beklenen: HTTP 404, 'Ariza kaydi bulunamadi'" -ForegroundColor Cyan
+    Invoke-Api GET "/api/tickets/ARZ-999" | Out-Null
+
+    Write-Host "`n[4] Aktif kayit KUT-PRIZ-201 -> beklenen: ARZ-101" -ForegroundColor Cyan
+    Invoke-Api GET "/api/tickets/active?assetId=KUT-PRIZ-201" | Out-Null
+
+    Write-Host "`n[5] Aktif kayit M204-PROJ -> beklenen: ticket = null" -ForegroundColor Cyan
+    Invoke-Api GET "/api/tickets/active?assetId=M204-PROJ" | Out-Null
+}
