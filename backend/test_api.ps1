@@ -75,3 +75,45 @@ function Test-Faz2 {
     Write-Host "`n[5] Aktif kayit M204-PROJ -> beklenen: ticket = null" -ForegroundColor Cyan
     Invoke-Api GET "/api/tickets/active?assetId=M204-PROJ" | Out-Null
 }
+
+# ---------------- Faz 3: Ariza acma, mukerrer onleme, +1 ----------------
+# Not: Bu dosya ASCII tutuldugu icin govdelerde Turkce karakter yok
+# (PowerShell 5.1 BOM'suz .ps1 dosyalarindaki Turkce karakterleri bozar).
+$m204 = @{
+    assetId        = "M204-PROJ"
+    building       = "Muhendislik"
+    room           = "M-204"
+    device         = "Projeksiyon"
+    category       = "Goruntu / Projeksiyon"
+    description    = "Projeksiyon goruntu vermiyor"
+    reportPhotoUrl = $null
+}
+
+function Test-Faz3 {
+    Write-Host "`n[0] Temiz baslangic icin reset" -ForegroundColor DarkGray
+    Invoke-Api POST "/api/demo/reset" | Out-Null
+
+    Write-Host "`n[1] Yeni ariza M204-PROJ -> beklenen: HTTP 201, id=ARZ-105, affectedCount=1, duplicatePrevented=false" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets" $m204 | Out-Null
+
+    Write-Host "`n[2] Ayni M204-PROJ tekrar -> beklenen: HTTP 200, id=ARZ-105, affectedCount=2, duplicatePrevented=true" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets" $m204 | Out-Null
+
+    Write-Host "`n[3] Bos description -> beklenen: HTTP 422" -ForegroundColor Cyan
+    $bad = $m204.Clone(); $bad.description = "   "
+    Invoke-Api POST "/api/tickets" $bad | Out-Null
+
+    Write-Host "`n[4] Bos assetId -> beklenen: HTTP 422" -ForegroundColor Cyan
+    $bad = $m204.Clone(); $bad.assetId = ""
+    Invoke-Api POST "/api/tickets" $bad | Out-Null
+
+    Write-Host "`n[5] ARZ-101 upvote -> beklenen: HTTP 200, affectedCount=10" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-101/upvote" | Out-Null
+
+    Write-Host "`n[6] Olmayan kayda upvote -> beklenen: HTTP 404" -ForegroundColor Cyan
+    Invoke-Api POST "/api/tickets/ARZ-999/upvote" | Out-Null
+
+    Write-Host "`n[7] Liste sirasi -> beklenen: ARZ-102(14), ARZ-101(10), ARZ-103(4), ARZ-105(2), ARZ-104(2)" -ForegroundColor Cyan
+    $list = Invoke-Api GET "/api/tickets" 6>$null
+    Write-Host ("SIRA: " + (($list.tickets | ForEach-Object { "$($_.id)($($_.affectedCount))" }) -join ", ")) -ForegroundColor Green
+}

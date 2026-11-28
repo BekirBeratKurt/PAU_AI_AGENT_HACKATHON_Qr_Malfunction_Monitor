@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -9,6 +9,8 @@ from schemas import (
     ActiveTicketResponse,
     HealthResponse,
     ResetResponse,
+    TicketCreate,
+    TicketCreateResponse,
     TicketListResponse,
     TicketResponse,
 )
@@ -81,6 +83,61 @@ def list_tickets():
 @app.get("/api/tickets/{ticket_id}", response_model=TicketResponse)
 def get_ticket(ticket_id: str):
     with db.get_conn() as conn:
+        return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
+
+
+@app.post("/api/tickets", response_model=TicketCreateResponse, status_code=201)
+def create_ticket(payload: TicketCreate, response: Response):
+    with db.get_conn() as conn:
+        # BEGIN IMMEDIATE: kontrol + yazma arasında başka bir isteğin araya girmesini engeller
+        # (aynı assetId için eş zamanlı iki POST'ta çift kayıt oluşmaz).
+        conn.execute("BEGIN IMMEDIATE")
+        now = db.now_iso()
+
+        existing = conn.execute(
+            """
+            SELECT id FROM tickets
+            WHERE assetId = ? AND status != 'closed'
+            ORDER BY createdAt DESC, updatedAt DESC
+            LIMIT 1
+            """,
+            (payload.assetId,),
+        ).fetchone()
+
+        if existing is not None:
+            conn.execute(
+                "UPDATE tickets SET affectedCount = affectedCount + 1, updatedAt = ? WHERE id = ?",
+                (now, existing["id"]),
+            )
+            response.status_code = 200
+            return {"ticket": fetch_ticket_or_404(conn, existing["id"]), "duplicatePrevented": True}
+
+        max_num = conn.execute(
+            "SELECT MAX(CAST(SUBSTR(id, 5) AS INTEGER)) FROM tickets WHERE id LIKE 'ARZ-%'"
+        ).fetchone()[0]
+        new_id = f"ARZ-{(max_num or 100) + 1}"
+
+        conn.execute(
+            f"INSERT INTO tickets ({', '.join(db.COLUMNS)}) VALUES ({', '.join('?' for _ in db.COLUMNS)})",
+            (
+                new_id, payload.assetId, payload.building, payload.room, payload.device,
+                payload.category, payload.description, payload.reportPhotoUrl,
+                None, None, "reported", 1, now, now,
+            ),
+        )
+        return {"ticket": fetch_ticket_or_404(conn, new_id), "duplicatePrevented": False}
+
+
+@app.post("/api/tickets/{ticket_id}/upvote", response_model=TicketResponse)
+def upvote_ticket(ticket_id: str):
+    with db.get_conn() as conn:
+        ticket = fetch_ticket_or_404(conn, ticket_id)
+        if ticket["status"] == "closed":
+            raise HTTPException(status_code=400, detail="Kapanmış arıza desteklenemez")
+        conn.execute(
+            "UPDATE tickets SET affectedCount = affectedCount + 1, updatedAt = ? WHERE id = ?",
+            (db.now_iso(), ticket_id),
+        )
         return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
 
 
