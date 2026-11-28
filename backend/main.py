@@ -1,6 +1,8 @@
+import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -13,9 +15,23 @@ from schemas import (
     TicketCreateResponse,
     TicketListResponse,
     TicketResponse,
+    UploadResponse,
 )
 
 NOT_FOUND = "Arıza kaydı bulunamadı"
+
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+INVALID_IMAGE = "Sadece jpg, jpeg, png veya webp görsel yüklenebilir"
+
+
+def is_image_bytes(data: bytes) -> bool:
+    """Dosya içeriğinin gerçekten jpg/png/webp olup olmadığını imza baytlarından kontrol eder."""
+    return (
+        data.startswith(b"\xff\xd8\xff")                          # JPEG
+        or data.startswith(b"\x89PNG\r\n\x1a\n")                  # PNG
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")        # WEBP
+    )
 
 
 def fetch_ticket_or_404(conn, ticket_id: str) -> dict:
@@ -139,6 +155,24 @@ def upvote_ticket(ticket_id: str):
             (db.now_iso(), ticket_id),
         )
         return {"ticket": fetch_ticket_or_404(conn, ticket_id)}
+
+
+@app.post("/api/upload", response_model=UploadResponse)
+def upload_file(file: UploadFile = File(...)):
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=INVALID_IMAGE)
+
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Dosya boyutu en fazla 5 MB olabilir")
+    if not is_image_bytes(data):
+        raise HTTPException(status_code=400, detail=INVALID_IMAGE)
+
+    # Kullanıcının gönderdiği dosya adı asla kullanılmaz.
+    filename = f"{uuid.uuid4().hex}{ext}"
+    (db.UPLOADS_DIR / filename).write_bytes(data)
+    return {"url": f"/uploads/{filename}"}
 
 
 @app.post("/api/demo/reset", response_model=ResetResponse)

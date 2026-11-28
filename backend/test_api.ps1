@@ -117,3 +117,56 @@ function Test-Faz3 {
     $list = Invoke-Api GET "/api/tickets" 6>$null
     Write-Host ("SIRA: " + (($list.tickets | ForEach-Object { "$($_.id)($($_.affectedCount))" }) -join ", ")) -ForegroundColor Green
 }
+
+# ---------------- Faz 4: Fotograf yukleme ----------------
+# PowerShell 5.1'de -Form olmadigi icin multipart istek .NET HttpClient ile atilir.
+Add-Type -AssemblyName System.Net.Http
+
+function Invoke-Upload($filePath) {
+    $client = New-Object System.Net.Http.HttpClient
+    $content = New-Object System.Net.Http.MultipartFormDataContent
+    $bytes = [IO.File]::ReadAllBytes($filePath)
+    $fileContent = New-Object System.Net.Http.ByteArrayContent(, $bytes)
+    $content.Add($fileContent, "file", [IO.Path]::GetFileName($filePath))
+    $resp = $client.PostAsync("$base/api/upload", $content).Result
+    $text = [Text.Encoding]::UTF8.GetString($resp.Content.ReadAsByteArrayAsync().Result)
+    $client.Dispose()
+    Write-Host "HTTP $([int]$resp.StatusCode)" -ForegroundColor Yellow
+    $body = $text | ConvertFrom-Json
+    $body | ConvertTo-Json -Depth 5 | Write-Host
+    return $body
+}
+
+$tmp = [IO.Path]::GetTempPath()
+$testPng = Join-Path $tmp "qr_test.png"
+
+# Test dosyalarini gecici klasorde olusturur (1x1 PNG, txt, sahte png, 6 MB png)
+function New-TestFiles {
+    $png = [Convert]::FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    [IO.File]::WriteAllBytes($testPng, $png)
+    [IO.File]::WriteAllText((Join-Path $tmp "qr_test.txt"), "bu bir metin dosyasi")
+    [IO.File]::WriteAllText((Join-Path $tmp "qr_fake.png"), "aslinda png degil")
+    $big = New-Object byte[] (6MB)
+    [Array]::Copy($png, $big, $png.Length)
+    [IO.File]::WriteAllBytes((Join-Path $tmp "qr_big.png"), $big)
+}
+
+function Test-Faz4 {
+    New-TestFiles
+
+    Write-Host "`n[1] Gecerli PNG -> beklenen: HTTP 200, url=/uploads/<uuid>.png" -ForegroundColor Cyan
+    $r = Invoke-Upload $testPng
+    if ($r.url) {
+        Write-Host "`n[2] Yuklenen dosya erisilebilir mi -> beklenen: 200" -ForegroundColor Cyan
+        (Invoke-WebRequest "$base$($r.url)" -UseBasicParsing).StatusCode
+    }
+
+    Write-Host "`n[3] .txt dosyasi -> beklenen: HTTP 400" -ForegroundColor Cyan
+    Invoke-Upload (Join-Path $tmp "qr_test.txt") | Out-Null
+
+    Write-Host "`n[4] Uzantisi .png ama icerigi metin -> beklenen: HTTP 400" -ForegroundColor Cyan
+    Invoke-Upload (Join-Path $tmp "qr_fake.png") | Out-Null
+
+    Write-Host "`n[5] 6 MB dosya -> beklenen: HTTP 400 (en fazla 5 MB)" -ForegroundColor Cyan
+    Invoke-Upload (Join-Path $tmp "qr_big.png") | Out-Null
+}
